@@ -86,7 +86,7 @@ const Editor = () => {
     if (socket === null || quill === null) return;
     const handleChange = (delta, oldData, source) => {
       if (source !== "user") return;
-      socket && socket.emit("send-changes", delta);
+      socket.emit("send-changes", delta);
     };
     quill && quill.on("text-change", handleChange);
 
