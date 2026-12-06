@@ -1,0 +1,13 @@
+{
+  "name": "google-docs-clone-site-worker",
+  "private": true,
+  "scripts": {
+    "build": "npm ci --prefix ../client && npm run build --prefix ../client",
+    "deploy": "npm run build && npm run deploy:worker",
+    "deploy:worker": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "4.171.0"
+  }
+}

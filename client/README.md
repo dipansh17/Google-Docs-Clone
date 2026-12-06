@@ -31,7 +31,9 @@ See the section about [deployment](https://facebook.github.io/create-react-app/d
 
 ## Cloudflare deployment
 
-The collaboration Worker is in `../cloudflare-worker`. Deploy it with `npm run deploy` from that directory. The frontend's production API URL is set in `.env.production`; deploy the Pages site with `npm run deploy:cloudflare`.
+The editor is served from `https://docs.dipanshmalhotra11.workers.dev` by the Static Assets Worker in `../cloudflare-site`. Deploy it with `npm run deploy` from that directory. The collaboration API Worker is in `../cloudflare-worker`; deploy it with `npm run deploy` from that directory. The frontend's production API URL is set in `.env.production`.
+
+The Pages project remains available as an alternate frontend deployment. Deploy it with `npm run deploy:cloudflare`.
 
 For local development, start the Worker with `npm run dev` in `../cloudflare-worker`, then start this client with `npm start`.
 
