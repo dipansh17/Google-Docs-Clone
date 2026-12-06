@@ -1,10 +1,19 @@
 import Document from "../schema/documentSchema.js";
+
 export const getDocument = async (id) => {
-  if (id === null) return;
-  const document = await Document.findById(id);
-  if (document) return document;
-  return await Document.create({ _id: id, data: "" });
+  if (!id) return null;
+  return await Document.findOneAndUpdate(
+    { _id: id },
+    { $setOnInsert: { _id: id, data: { ops: [] } } },
+    { upsert: true, new: true }
+  );
 };
+
 export const updateDocument = async (id, data) => {
-  return await Document.findByIdAndUpdate(id, { data });
+  if (!id) return null;
+  return await Document.findByIdAndUpdate(
+    id,
+    { data },
+    { new: true }
+  );
 };

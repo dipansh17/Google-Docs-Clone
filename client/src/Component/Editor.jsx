@@ -1,47 +1,58 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Quill from "quill";
 import "quill/dist/quill.snow.css";
-import { Box, Button, Modal, TextField } from "@mui/material";
-import styled from "@emotion/styled";
+import {
+  Box,
+  Button,
+  IconButton,
+  Snackbar,
+  Tooltip,
+} from "@mui/material";
 import { io } from "socket.io-client";
 import { useParams } from "react-router-dom";
 import jsPDF from "jspdf";
-import { Download as DownloadIcon } from "@mui/icons-material";
+import {
+  Description as DescriptionIcon,
+  Download as DownloadIcon,
+  DarkMode as DarkModeIcon,
+  LightMode as LightModeIcon,
+  PeopleOutline as PeopleIcon,
+  Share as ShareIcon,
+} from "@mui/icons-material";
 import "./dark-mode.css";
-import Brightness6TwoToneIcon from "@mui/icons-material/Brightness6TwoTone";
-// const Component = styled.div`
-//   background: #f5f5f5;
-// `;
-const Component = styled.div`
-  background: ${(props) => (props.isDarkMode ? "#2b2b2b" : "#f5f5f5")};
-  color: ${(props) => (props.isDarkMode ? "white" : "black")};
-`;
 
-var toolbarOptions = [
-  ["bold", "italic", "underline", "strike"], // toggled buttons
+const TOOLBAR_OPTIONS = [
+  ["bold", "italic", "underline", "strike"],
   ["blockquote", "code-block"],
-
-  [{ header: 1 }, { header: 2 }], // custom button values
+  [{ header: 1 }, { header: 2 }],
   [{ list: "ordered" }, { list: "bullet" }],
-  [{ script: "sub" }, { script: "super" }], // superscript/subscript
-  [{ indent: "-1" }, { indent: "+1" }], // outdent/indent
-  [{ direction: "rtl" }], // text direction
-
-  [{ size: ["small", false, "large", "huge"] }], // custom dropdown
-  ["link", "image", "video", "formula"], //images
+  [{ script: "sub" }, { script: "super" }],
+  [{ indent: "-1" }, { indent: "+1" }],
+  [{ direction: "rtl" }],
+  [{ size: ["small", false, "large", "huge"] }],
+  ["link", "image", "video", "formula"],
   [{ header: [1, 2, 3, 4, 5, 6, false] }],
-
-  [{ color: [] }, { background: [] }], // dropdown with defaults from theme
+  [{ color: [] }, { background: [] }],
   [{ font: [] }],
   [{ align: [] }],
-
-  ["clean"], // remove formatting button
+  ["clean"],
 ];
+
+const SERVER_URL =
+  process.env.REACT_APP_SERVER_URL || "http://localhost:9000";
+
 const Editor = () => {
   const [isDarkMode, setIsDarkMode] = useState(false);
-  const [socket, setSocket] = useState();
-  const [quill, setQill] = useState();
+  const [socket, setSocket] = useState(null);
+  const [quill, setQuill] = useState(null);
+  const [docTitle, setDocTitle] = useState("Untitled document");
+  const [saveStatus, setSaveStatus] = useState("Connecting...");
+  const [activeUsers, setActiveUsers] = useState(1);
+  const [snackbarOpen, setSnackbarOpen] = useState(false);
+
+  const isDirtyRef = useRef(false);
   const { id } = useParams();
+
   useEffect(() => {
     if (isDarkMode) {
       document.body.classList.add("dark-mode");
@@ -51,99 +62,244 @@ const Editor = () => {
   }, [isDarkMode]);
 
   useEffect(() => {
-    const quillServer = new Quill("#container", {
+    const wrapper = document.getElementById("container");
+    if (!wrapper) return;
+    wrapper.innerHTML = "";
+    const editorEl = document.createElement("div");
+    wrapper.append(editorEl);
+
+    const quillServer = new Quill(editorEl, {
       theme: "snow",
-      modules: { toolbar: toolbarOptions },
-      "image-tooltip": true,
-      "link-tooltip": true,
+      modules: { toolbar: TOOLBAR_OPTIONS },
+      placeholder: "Start typing your document...",
     });
     quillServer.disable();
-    quillServer.setText("Loading the document.....");
-    setQill(quillServer);
+    quillServer.setText("Loading document...");
+    setQuill(quillServer);
+
+    return () => {
+      wrapper.innerHTML = "";
+    };
   }, []);
+
   useEffect(() => {
-    // const socketServer = io("http://localhost:9000");
-    const socketServer = io("https://sheetsserver.onrender.com");
+    const socketServer = io(SERVER_URL);
     setSocket(socketServer);
+
+    socketServer.on("connect", () => {
+      setSaveStatus("Saved");
+    });
+
+    socketServer.on("disconnect", () => {
+      setSaveStatus("Disconnected");
+    });
+
     return () => {
       socketServer.disconnect();
     };
   }, []);
-  const handleDownload = () => {
-    const content = quill.getContents(); // Get Quill content
-    const doc = new jsPDF();
-
-    content.ops.forEach((op) => {
-      if (op.insert && typeof op.insert === "string") {
-        doc.text(op.insert, 10, 10); // Customize positioning as needed
-      }
-    });
-
-    doc.save("document.pdf"); // Save as PDF file
-  };
 
   useEffect(() => {
-    if (socket === null || quill === null) return;
-    const handleChange = (delta, oldData, source) => {
+    if (!socket || !quill) return;
+
+    const handleChange = (delta, _oldData, source) => {
       if (source !== "user") return;
+      isDirtyRef.current = true;
+      setSaveStatus("Saving...");
       socket.emit("send-changes", delta);
     };
-    quill && quill.on("text-change", handleChange);
 
+    quill.on("text-change", handleChange);
     return () => {
-      quill && quill.off("text-change", handleChange);
+      quill.off("text-change", handleChange);
     };
   }, [quill, socket]);
+
   useEffect(() => {
-    if (socket === null || quill === null) return;
-    const handleChange = (delta) => {
+    if (!socket || !quill) return;
+
+    const handleReceive = (delta) => {
       quill.updateContents(delta);
     };
-    socket && socket.on("recieve-changes", handleChange);
+
+    const handleSaved = () => {
+      if (!isDirtyRef.current) {
+        setSaveStatus("Saved");
+      }
+    };
+
+    const handleRoomUsers = (count) => {
+      setActiveUsers(count);
+    };
+
+    socket.on("recieve-changes", handleReceive);
+    socket.on("document-saved", handleSaved);
+    socket.on("room-users", handleRoomUsers);
 
     return () => {
-      socket && socket.off("recieve-changes", handleChange);
+      socket.off("recieve-changes", handleReceive);
+      socket.off("document-saved", handleSaved);
+      socket.off("room-users", handleRoomUsers);
     };
   }, [quill, socket]);
+
   useEffect(() => {
-    if (quill === null || socket === null) return;
-    socket &&
-      socket.once("load-document", (document) => {
-        quill && quill.setContents(document);
-        quill && quill.enable();
-      });
-    socket && socket.emit("get-document", id);
+    if (!quill || !socket) return;
+
+    socket.once("load-document", (documentData) => {
+      quill.setContents(documentData || { ops: [] });
+      quill.enable();
+      setSaveStatus("Saved");
+    });
+
+    socket.emit("get-document", id);
   }, [quill, socket, id]);
+
   useEffect(() => {
-    if (socket === null || quill === null) return;
+    if (!socket || !quill) return;
+
     const interval = setInterval(() => {
-      socket && socket.emit("save-document", quill.getContents());
-    }, 2000);
+      if (isDirtyRef.current) {
+        isDirtyRef.current = false;
+        socket.emit("save-document", quill.getContents());
+        setSaveStatus("Saved");
+      }
+    }, 1500);
+
     return () => {
       clearInterval(interval);
     };
   }, [socket, quill]);
 
+  const handleDownload = () => {
+    if (!quill) return;
+    const text = quill.getText();
+    const doc = new jsPDF({ unit: "pt", format: "a4" });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const margin = 48;
+    const maxWidth = pageWidth - margin * 2;
+    const lineHeight = 16;
+
+    doc.setFontSize(12);
+    const lines = doc.splitTextToSize(text, maxWidth);
+    let y = margin;
+
+    lines.forEach((line) => {
+      if (y + lineHeight > pageHeight - margin) {
+        doc.addPage();
+        y = margin;
+      }
+      doc.text(line, margin, y);
+      y += lineHeight;
+    });
+
+    const safeTitle = (docTitle || "document").trim().replace(/[^\w-]+/g, "_");
+    doc.save(`${safeTitle}.pdf`);
+  };
+
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setSnackbarOpen(true);
+    } catch {
+      setSnackbarOpen(true);
+    }
+  };
+
+  const dotClass =
+    saveStatus === "Saving..." || saveStatus === "Connecting..."
+      ? "status-dot saving"
+      : saveStatus === "Disconnected"
+      ? "status-dot disconnected"
+      : "status-dot";
+
   return (
-    <Component isDarkMode={isDarkMode}>
-      <Box className="container" id="container"></Box>
-      <Button
-        id="button1"
-        className="button1"
-        onClick={handleDownload}
-        variant="contained"
-        color="primary"
-        startIcon={<DownloadIcon />}
-      ></Button>
-      <Button
-        id="dark"
-        className="dark"
-        onClick={() => setIsDarkMode(!isDarkMode)} // Toggle dark mode
-        variant="contained"
-        color="primary"
-        startIcon={<Brightness6TwoToneIcon />}
-      ></Button>
-    </Component>
+    <Box className="editor-shell">
+      <header className="editor-header">
+        <div className="editor-header-left">
+          <DescriptionIcon sx={{ color: "var(--accent)", fontSize: 22 }} />
+          <input
+            className="doc-title-input"
+            value={docTitle}
+            onChange={(e) => setDocTitle(e.target.value)}
+            aria-label="Document title"
+          />
+          <span className="status-indicator" role="status" aria-live="polite">
+            <span className={dotClass} aria-hidden="true" />
+            {saveStatus}
+          </span>
+        </div>
+
+        <div className="editor-header-right">
+          <Tooltip title={`${activeUsers} active editor(s) in this document`}>
+            <span className="collab-count" aria-label={`${activeUsers} active editors`}>
+              <PeopleIcon sx={{ fontSize: 15 }} />
+              {activeUsers}
+            </span>
+          </Tooltip>
+
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<ShareIcon sx={{ fontSize: 16 }} />}
+            onClick={handleShare}
+            sx={{
+              textTransform: "none",
+              borderRadius: "6px",
+              borderColor: "var(--border-hairline)",
+              color: "var(--text-primary)",
+              "&:hover": {
+                borderColor: "var(--text-secondary)",
+                backgroundColor: "transparent",
+              },
+            }}
+          >
+            Share
+          </Button>
+
+          <Button
+            size="small"
+            variant="contained"
+            disableElevation
+            startIcon={<DownloadIcon sx={{ fontSize: 16 }} />}
+            onClick={handleDownload}
+            sx={{
+              textTransform: "none",
+              borderRadius: "6px",
+              bgcolor: "var(--accent)",
+              "&:hover": { bgcolor: "var(--accent-hover)" },
+            }}
+          >
+            Export PDF
+          </Button>
+
+          <Tooltip title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}>
+            <IconButton
+              size="small"
+              onClick={() => setIsDarkMode((prev) => !prev)}
+              sx={{ color: "var(--text-secondary)" }}
+              aria-label="Toggle dark mode"
+            >
+              {isDarkMode ? <LightModeIcon fontSize="small" /> : <DarkModeIcon fontSize="small" />}
+            </IconButton>
+          </Tooltip>
+        </div>
+      </header>
+
+      <main className="editor-workspace">
+        <Box className="container" id="container" />
+      </main>
+
+      <Snackbar
+        open={snackbarOpen}
+        autoHideDuration={2500}
+        onClose={() => setSnackbarOpen(false)}
+        message="Document link copied to clipboard"
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      />
+    </Box>
   );
 };
+
 export default Editor;
