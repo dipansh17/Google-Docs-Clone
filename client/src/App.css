@@ -32,7 +32,7 @@ body {
 }
 
 .editor-header {
-  height: 56px;
+  height: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -130,28 +130,28 @@ body {
 
 .container {
   width: 100%;
-  max-width: 760px;
+  max-width: 920px;
   margin: 32px auto 0 auto;
   background-color: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   border-radius: 6px;
-  min-height: calc(100vh - 160px);
+  min-height: calc(100vh - 168px);
 }
 
 .ql-toolbar.ql-snow {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
   align-items: center;
   row-gap: 10px;
-  min-height: 84px;
+  min-height: 96px;
   position: sticky;
-  top: 56px;
+  top: 64px;
   z-index: 15;
   background-color: var(--bg-toolbar);
   border: none !important;
   border-bottom: 1px solid var(--border-hairline) !important;
-  padding: 16px 20px !important;
+  padding: 18px 24px !important;
   width: 100%;
 }
 

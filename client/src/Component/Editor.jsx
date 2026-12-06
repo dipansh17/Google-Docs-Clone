@@ -8,7 +8,6 @@ import {
   Snackbar,
   Tooltip,
 } from "@mui/material";
-import { io } from "socket.io-client";
 import { useParams } from "react-router-dom";
 import jsPDF from "jspdf";
 import {
@@ -38,11 +37,26 @@ const TOOLBAR_OPTIONS = [
   ["clean"],
 ];
 
-const SERVER_URL =
-  process.env.REACT_APP_SERVER_URL || "http://localhost:9000";
+const getSocketUrl = (documentId) => {
+  const serverUrl = new URL(
+    process.env.REACT_APP_SERVER_URL || window.location.origin
+  );
+  serverUrl.protocol = serverUrl.protocol === "https:" ? "wss:" : "ws:";
+  serverUrl.pathname = `/ws/${encodeURIComponent(documentId)}`;
+  serverUrl.search = "";
+  serverUrl.hash = "";
+  return serverUrl.toString();
+};
+
+const getInitialDarkMode = () => {
+  const savedTheme = window.localStorage.getItem("theme");
+  if (savedTheme === "dark") return true;
+  if (savedTheme === "light") return false;
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
+};
 
 const Editor = () => {
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  const [isDarkMode, setIsDarkMode] = useState(getInitialDarkMode);
   const [socket, setSocket] = useState(null);
   const [quill, setQuill] = useState(null);
   const [docTitle, setDocTitle] = useState("Untitled document");
@@ -54,11 +68,20 @@ const Editor = () => {
   const { id } = useParams();
 
   useEffect(() => {
-    if (isDarkMode) {
-      document.body.classList.add("dark-mode");
-    } else {
+    const theme = isDarkMode ? "dark" : "light";
+    document.body.classList.toggle("dark-mode", isDarkMode);
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+    window.localStorage.setItem("theme", theme);
+
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    if (themeColor) themeColor.setAttribute("content", isDarkMode ? "#202124" : "#ffffff");
+
+    return () => {
       document.body.classList.remove("dark-mode");
-    }
+      delete document.documentElement.dataset.theme;
+      document.documentElement.style.removeProperty("color-scheme");
+    };
   }, [isDarkMode]);
 
   useEffect(() => {
@@ -83,30 +106,92 @@ const Editor = () => {
   }, []);
 
   useEffect(() => {
-    const socketServer = io(SERVER_URL);
-    setSocket(socketServer);
+    if (!quill || !id) return;
 
-    socketServer.on("connect", () => {
-      setSaveStatus("Saved");
-    });
+    let reconnectTimer;
+    let socketServer;
+    let disposed = false;
 
-    socketServer.on("disconnect", () => {
-      setSaveStatus("Disconnected");
-    });
+    const connect = () => {
+      const connection = new WebSocket(getSocketUrl(id));
+      socketServer = connection;
+      setSocket(connection);
+
+      connection.addEventListener("open", () => {
+        setSaveStatus("Connecting...");
+      });
+
+      connection.addEventListener("message", (event) => {
+        let message;
+        try {
+          message = JSON.parse(event.data);
+        } catch (error) {
+          console.error("Invalid message from collaboration server:", error);
+          return;
+        }
+
+        switch (message.type) {
+          case "load-document":
+            quill.setContents(message.data || { ops: [] });
+            quill.enable();
+            isDirtyRef.current = false;
+            setSaveStatus("Saved");
+            break;
+          case "receive-changes":
+            quill.updateContents(message.delta);
+            break;
+          case "document-saved":
+            if (!isDirtyRef.current) setSaveStatus("Saved");
+            break;
+          case "room-users":
+            setActiveUsers(message.count);
+            break;
+          case "error":
+            console.error("Collaboration server error:", message.message);
+            break;
+          default:
+            console.error("Unknown collaboration message:", message.type);
+        }
+      });
+
+      connection.addEventListener("close", () => {
+        quill.disable();
+        setSocket((currentSocket) =>
+          currentSocket === connection ? null : currentSocket
+        );
+        if (!disposed) {
+          setSaveStatus("Disconnected");
+          reconnectTimer = setTimeout(connect, 1000);
+        }
+      });
+
+      connection.addEventListener("error", () => {
+        connection.close();
+      });
+    };
+
+    connect();
 
     return () => {
-      socketServer.disconnect();
+      disposed = true;
+      clearTimeout(reconnectTimer);
+      socketServer?.close();
     };
-  }, []);
+  }, [quill, id]);
 
   useEffect(() => {
     if (!socket || !quill) return;
 
     const handleChange = (delta, _oldData, source) => {
       if (source !== "user") return;
+      if (socket.readyState !== WebSocket.OPEN) {
+        setSaveStatus("Disconnected");
+        return;
+      }
+
       isDirtyRef.current = true;
       setSaveStatus("Saving...");
-      socket.emit("send-changes", delta);
+      socket.send(JSON.stringify({ type: "send-changes", delta }));
     };
 
     quill.on("text-change", handleChange);
@@ -118,51 +203,12 @@ const Editor = () => {
   useEffect(() => {
     if (!socket || !quill) return;
 
-    const handleReceive = (delta) => {
-      quill.updateContents(delta);
-    };
-
-    const handleSaved = () => {
-      if (!isDirtyRef.current) {
-        setSaveStatus("Saved");
-      }
-    };
-
-    const handleRoomUsers = (count) => {
-      setActiveUsers(count);
-    };
-
-    socket.on("recieve-changes", handleReceive);
-    socket.on("document-saved", handleSaved);
-    socket.on("room-users", handleRoomUsers);
-
-    return () => {
-      socket.off("recieve-changes", handleReceive);
-      socket.off("document-saved", handleSaved);
-      socket.off("room-users", handleRoomUsers);
-    };
-  }, [quill, socket]);
-
-  useEffect(() => {
-    if (!quill || !socket) return;
-
-    socket.once("load-document", (documentData) => {
-      quill.setContents(documentData || { ops: [] });
-      quill.enable();
-      setSaveStatus("Saved");
-    });
-
-    socket.emit("get-document", id);
-  }, [quill, socket, id]);
-
-  useEffect(() => {
-    if (!socket || !quill) return;
-
     const interval = setInterval(() => {
-      if (isDirtyRef.current) {
+      if (isDirtyRef.current && socket.readyState === WebSocket.OPEN) {
+        socket.send(
+          JSON.stringify({ type: "save-document", data: quill.getContents() })
+        );
         isDirtyRef.current = false;
-        socket.emit("save-document", quill.getContents());
-        setSaveStatus("Saved");
       }
     }, 1500);
 
@@ -280,6 +326,7 @@ const Editor = () => {
               onClick={() => setIsDarkMode((prev) => !prev)}
               sx={{ color: "var(--text-secondary)" }}
               aria-label="Toggle dark mode"
+              aria-pressed={isDarkMode}
             >
               {isDarkMode ? <LightModeIcon fontSize="small" /> : <DarkModeIcon fontSize="small" />}
             </IconButton>

@@ -1,14 +1,20 @@
 /* Dark Mode Tokens */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
 body.dark-mode {
-  --bg-canvas: #121214;
-  --bg-surface: #1a1a1d;
-  --bg-toolbar: #161619;
-  --border-hairline: #2a2a2e;
+  --bg-canvas: #202124;
+  --bg-surface: #292a2e;
+  --bg-toolbar: #2d2f33;
+  --border-hairline: #3f4147;
   --text-primary: #f4f4f5;
-  --text-secondary: #a1a1aa;
+  --text-secondary: #b4b4bc;
   --accent: #60a5fa;
-  --accent-hover: #3b82f6;
+  --accent-hover: #93c5fd;
   --focus-ring: rgba(96, 165, 250, 0.35);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
 }
 
 .dark-mode .ql-toolbar.ql-snow .ql-stroke {
@@ -19,6 +25,31 @@ body.dark-mode {
   fill: var(--text-primary);
 }
 
+.dark-mode .ql-toolbar.ql-snow .ql-even {
+  fill: var(--bg-toolbar);
+}
+
+.dark-mode .ql-toolbar.ql-snow button.ql-active,
+.dark-mode .ql-toolbar.ql-snow .ql-picker-label.ql-active,
+.dark-mode .ql-toolbar.ql-snow .ql-picker-label:hover,
+.dark-mode .ql-toolbar.ql-snow button:hover {
+  color: var(--accent);
+}
+
+.dark-mode .ql-toolbar.ql-snow button.ql-active .ql-stroke,
+.dark-mode .ql-toolbar.ql-snow .ql-picker-label.ql-active .ql-stroke,
+.dark-mode .ql-toolbar.ql-snow button:hover .ql-stroke,
+.dark-mode .ql-toolbar.ql-snow .ql-picker-label:hover .ql-stroke {
+  stroke: var(--accent);
+}
+
+.dark-mode .ql-toolbar.ql-snow button.ql-active .ql-fill,
+.dark-mode .ql-toolbar.ql-snow .ql-picker-label.ql-active .ql-fill,
+.dark-mode .ql-toolbar.ql-snow button:hover .ql-fill,
+.dark-mode .ql-toolbar.ql-snow .ql-picker-label:hover .ql-fill {
+  fill: var(--accent);
+}
+
 .dark-mode .ql-toolbar.ql-snow .ql-picker-label {
   color: var(--text-primary);
 }
@@ -27,4 +58,39 @@ body.dark-mode {
   background-color: var(--bg-surface);
   border-color: var(--border-hairline);
   color: var(--text-primary);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.dark-mode .ql-toolbar.ql-snow .ql-picker-item {
+  color: var(--text-primary);
+}
+
+.dark-mode .ql-toolbar.ql-snow .ql-picker-item:hover,
+.dark-mode .ql-toolbar.ql-snow .ql-picker-item.ql-selected {
+  color: var(--accent);
+}
+
+.dark-mode .ql-tooltip {
+  background: var(--bg-surface);
+  border-color: var(--border-hairline);
+  color: var(--text-primary);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.dark-mode .ql-tooltip input[type="text"] {
+  background: var(--bg-toolbar);
+  color: var(--text-primary);
+  border: 1px solid var(--border-hairline);
+}
+
+.dark-mode .ql-snow.ql-toolbar button:hover,
+.dark-mode .ql-snow.ql-toolbar button:focus,
+.dark-mode .ql-snow.ql-toolbar button.ql-active {
+  background-color: rgba(96, 165, 250, 0.12);
+}
+
+.dark-mode .MuiSnackbarContent-root {
+  background-color: #27272a;
+  color: var(--text-primary);
+  border: 1px solid var(--border-hairline);
 }
